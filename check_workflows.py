@@ -235,6 +235,16 @@ def validate_release_workflow(data: dict, errors: list[str]) -> None:
         errors.append("release-create.yml: additional worker smoke must remain opt-in")
     if inputs.get("smoke_predeclare_quorum", {}).get("default") is not False:
         errors.append("release-create.yml: worker queue provisioning must remain opt-in")
+    if inputs.get("free_disk_space", {}).get("default") is not False:
+        errors.append("release-create.yml: runner disk cleanup must remain opt-in")
+    free_disk_steps = [
+        step for step in data["jobs"]["hardened-images"]["steps"]
+        if step.get("name") == "Free runner disk space"
+    ]
+    if len(free_disk_steps) != 1 or free_disk_steps[0].get("if") != (
+        "inputs.free_disk_space && runner.environment == 'github-hosted'"
+    ):
+        errors.append("release-create.yml: runner disk cleanup must be opt-in and limited to GitHub-hosted runners")
     if inputs.get("smoke_mongodb_image", {}).get("default") != "mongo:8":
         errors.append("release-create.yml: existing callers must retain their MongoDB smoke image")
     if "id-token" in data.get("permissions", {}):

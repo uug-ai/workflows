@@ -126,12 +126,28 @@ class ReleaseContractsTest(unittest.TestCase):
                             ("hardened_dockerfile", "Dockerfile.cv"),
                             ("worker_additional_smoke", True),
                             ("smoke_predeclare_quorum", True),
+                            ("free_disk_space", True),
                             ("smoke_mongodb_image", "mongo:7"),
                             ("artifact_prefix", "other")):
             with self.subTest(name=name):
                 workflow = copy.deepcopy(self.workflow)
                 workflow["on"]["workflow_call"]["inputs"][name]["default"] = value
                 self.assertTrue(self.errors(workflow))
+
+    def test_disk_cleanup_only_runs_on_request_on_hosted_runners(self):
+        steps = self.workflow["jobs"]["hardened-images"]["steps"]
+        step = next(step for step in steps if step.get("name") == "Free runner disk space")
+        for condition in ("inputs.free_disk_space", "runner.environment == 'github-hosted'", None):
+            with self.subTest(condition=condition):
+                workflow = copy.deepcopy(self.workflow)
+                mutated = next(s for s in workflow["jobs"]["hardened-images"]["steps"]
+                               if s.get("name") == "Free runner disk space")
+                if condition is None:
+                    mutated.pop("if")
+                else:
+                    mutated["if"] = condition
+                self.assertTrue(self.errors(workflow))
+        self.assertEqual(step["if"], "inputs.free_disk_space && runner.environment == 'github-hosted'")
 
     def test_mongodb_smoke_image_must_use_the_caller_input(self):
         self.workflow["jobs"]["hardened-images"]["services"]["mongodb"]["image"] = (
