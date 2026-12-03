@@ -445,6 +445,12 @@ repository script **after** the existing queue readiness check. This is not a
 replacement for queue checks: use it to verify the actual image's FFmpeg/OpenCV
 or other native resources with a small local fixture. It is rejected for other
 profiles rather than silently ignored.
+Workers with large native builds (OpenCV, for example) can set
+`free_disk_space: true`. On GitHub-hosted runners only, the hardened image job
+then removes the preinstalled Android, .NET, Haskell, CodeQL, Boost and Swift
+toolchains and unused Docker images before building, because the build cache,
+the inspection image and the staged publication with provenance and SBOM
+otherwise exhaust the runner's disk. Self-hosted runners skip the step.
 Legacy workers that consume an already-provisioned durable quorum queue can set
 `smoke_predeclare_quorum: true`. Only this opt-in enables the isolated RabbitMQ
 management fixture and declares `smoke_queue` before worker startup. Declaration

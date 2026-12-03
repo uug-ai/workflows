@@ -62,6 +62,10 @@ on:
         description: 'Require image/smoke-test.sh in addition to worker queue readiness'
         type: boolean
         default: false
+      free_disk_space:
+        description: 'Remove preinstalled toolchains from GitHub-hosted runners before hardened image builds whose build cache, inspection image and staged publication otherwise exhaust the disk'
+        type: boolean
+        default: false
       smoke_predeclare_quorum:
         description: 'Provision a durable quorum queue for workers that require an existing queue'
         type: boolean
@@ -459,6 +463,16 @@ jobs:
           --health-cmd "rabbitmq-diagnostics -q ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
+      # Hosted runners only: self-hosted runners neither carry these toolchains
+      # nor necessarily allow sudo.
+      - name: Free runner disk space
+        if: inputs.free_disk_space && runner.environment == 'github-hosted'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          docker image prune --all --force
+          df -h /
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.sha }}
