@@ -245,7 +245,7 @@ def validate_release_workflow(data: dict, errors: list[str]) -> None:
         "inputs.free_disk_space && runner.environment == 'github-hosted'"
     ):
         errors.append("release-create.yml: runner disk cleanup must be opt-in and limited to GitHub-hosted runners")
-    if inputs.get("smoke_mongodb_image", {}).get("default") != "mongo:8":
+    if inputs.get("smoke_mongodb_image", {}).get("default") != "mirror.gcr.io/library/mongo:8":
         errors.append("release-create.yml: existing callers must retain their MongoDB smoke image")
     if "id-token" in data.get("permissions", {}):
         errors.append("release-create.yml: legacy callers must not require OIDC")
@@ -380,7 +380,7 @@ def validate_release_workflow(data: dict, errors: list[str]) -> None:
         or api_smoke.get("env", {}).get("RABBITMQ_CONTAINER") != "${{ job.services.rabbitmq.id }}"
     ):
         errors.append("release-create.yml: API HTTP/database/queue checks must exercise the built image")
-    for service, image in (("mongodb", "mongo:8"), ("rabbitmq", "rabbitmq:4-alpine")):
+    for service, image in (("mongodb", "mirror.gcr.io/library/mongo:8"), ("rabbitmq", "mirror.gcr.io/library/rabbitmq:4-alpine")):
         profiles = "inputs.hardened_profile == 'worker' || inputs.hardened_profile == 'api'"
         if service == "mongodb":
             profiles += " || inputs.hardened_profile == 'mongo-task'"
@@ -388,7 +388,7 @@ def validate_release_workflow(data: dict, errors: list[str]) -> None:
         if service == "mongodb":
             selected_image = "inputs.smoke_mongodb_image"
         if service == "rabbitmq":
-            selected_image = "(inputs.smoke_predeclare_quorum && 'rabbitmq:4-management-alpine' || 'rabbitmq:4-alpine')"
+            selected_image = "(inputs.smoke_predeclare_quorum && 'mirror.gcr.io/library/rabbitmq:4-management-alpine' || 'mirror.gcr.io/library/rabbitmq:4-alpine')"
         expected = "${{ (" + profiles + ") && " + selected_image + " || '' }}"
         if images["services"][service]["image"] != expected:
             errors.append(f"release-create.yml: {service} must match the profile dependencies")

@@ -215,7 +215,11 @@ update the GitOps pull request, so no additional token permissions are needed.
 Lookup or update failures fail the job rather than silently omitting the notes.
 
 Hardened `worker`, `api` and `mongo-task` profiles use `mongo:8` for their
-isolated smoke-test service by default. Callers may set `smoke_mongodb_image`
+isolated smoke-test service by default, and `api` and `worker` also start
+`rabbitmq:4-alpine` (or `rabbitmq:4-management-alpine`). Both come from
+Google's Docker Hub mirror (`mirror.gcr.io/library/...`): hosted runners are
+sometimes locked out of Docker Hub with "too many failed login attempts for
+username or IP address", which fails the release before any test runs. Callers may set `smoke_mongodb_image`
 to another compatible image, for example `mongo:7` when MongoDB 8 cannot start
 on the runner's kernel. This changes only the test fixture, not the released
 application or its production database configuration. MongoDB health checks

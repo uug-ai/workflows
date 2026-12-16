@@ -71,9 +71,9 @@ on:
         type: boolean
         default: false
       smoke_mongodb_image:
-        description: 'MongoDB service image for worker, API and mongo-task smoke tests'
+        description: 'MongoDB service image for worker, API and mongo-task smoke tests (from Google''s Docker Hub mirror: hosted runners get locked out of Docker Hub)'
         type: string
-        default: 'mongo:8'
+        default: 'mirror.gcr.io/library/mongo:8'
       publish:
         description: 'Publish images; false builds without publishing and runs verification when hardened'
         type: boolean
@@ -454,7 +454,7 @@ jobs:
           --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
           --health-interval 5s --health-timeout 5s --health-retries 20
       rabbitmq:
-        image: ${{ (inputs.hardened_profile == 'worker' || inputs.hardened_profile == 'api') && (inputs.smoke_predeclare_quorum && 'rabbitmq:4-management-alpine' || 'rabbitmq:4-alpine') || '' }}
+        image: ${{ (inputs.hardened_profile == 'worker' || inputs.hardened_profile == 'api') && (inputs.smoke_predeclare_quorum && 'mirror.gcr.io/library/rabbitmq:4-management-alpine' || 'mirror.gcr.io/library/rabbitmq:4-alpine') || '' }}
         env:
           RABBITMQ_DEFAULT_USER: ci
           RABBITMQ_DEFAULT_PASS: ${{ github.run_id }}-${{ github.run_attempt }}
