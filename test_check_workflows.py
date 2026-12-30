@@ -1360,6 +1360,26 @@ esac
                 else:
                     self.assertIn("::error::Private module builds require the TOKEN secret", result.stdout)
 
+    def test_standard_builds_pass_extra_build_args(self):
+        workflow = load_yaml(WORKFLOWS_DIR / "release-create.yml")
+        scripts = [step["run"] for step in workflow["jobs"]["build"]["steps"]
+                   if "dependency build" in step.get("name", "")]
+        self.assertEqual(len(scripts), 3)
+        for script in scripts:
+            script = re.sub(r"\$\{\{.*?\}\}", "value", script)
+            for extra, expected in (("", []), ("VARIANT=cpu\nNOTE=a b\n", ["VARIANT=cpu", "NOTE=a b"])):
+                with self.subTest(extra=extra):
+                    result = subprocess.run(
+                        ["bash", "-e", "-c", 'docker() { printf "%s\\n" "$@"; }\n' + script],
+                        env=dict(os.environ, GH_TOKEN="fixture", EXTRA_BUILD_ARGS=extra),
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    lines = result.stdout.splitlines()
+                    self.assertNotIn("", lines)
+                    for value in expected:
+                        self.assertEqual(lines[lines.index(value) - 1], "--build-arg")
+
     def test_invalid_release_state_is_an_explicit_error(self):
         result, events, _ = self.execute(self.manifest_scripts(), draft_state="null")
         self.assertNotEqual(result.returncode, 0)

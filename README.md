@@ -227,6 +227,8 @@ and all smoke/security gates remain enabled.
 
 `release-create.yml` builds one image per entry in `runner_matrix` and then creates the published manifests from the `architecture` values in that matrix, so the manifest contents stay aligned with the configured build targets.
 
+A standard build can also publish a variant of the same release. Call the workflow a second time with `build_args` (one `KEY=VALUE` per line) and a `tag_suffix` such as `-cpu`, and set `latest`, `finalize_release` and `create_gitops_pr` to `false`. The variant is signed like any other image when `sign` is `true`; give the call its own `artifact_prefix`.
+
 The caller must grant `packages: write`. A reusable workflow can narrow the
 caller's `GITHUB_TOKEN`, but it cannot elevate a caller whose permission ceiling
 is read-only. The repository's default workflow permission may remain `read`;

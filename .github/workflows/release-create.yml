@@ -22,6 +22,16 @@ on:
         required: false
         type: string
         default: '.'
+      tag_suffix:
+        description: 'Suffix for the image tags of a build variant, for example -cpu; the release itself keeps its tag. Standard (non-hardened) builds only; set latest and finalize_release to false for variants'
+        required: false
+        type: string
+        default: ''
+      build_args:
+        description: 'Extra Docker build arguments, one KEY=VALUE per line, visible in the image history. Standard (non-hardened) builds only'
+        required: false
+        type: string
+        default: ''
       hardened:
         description: 'Enforce the non-root /app/main Go worker image contract, tests, scans, provenance and signing'
         type: boolean
@@ -159,6 +169,8 @@ env:
   ORGANIZATION: ${{ inputs.organization || 'uug-ai' }}
   PROJECT: ${{ inputs.project || github.event.repository.name }}
   TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+  IMAGE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}${{ inputs.tag_suffix }}
+  EXTRA_BUILD_ARGS: ${{ inputs.build_args }}
   LATEST: ${{ inputs.latest }}
   BUILD_CONTEXT: ${{ inputs.docker_context || '.' }}
   RUNNER_MATRIX: ${{ inputs.runner_matrix || (github.event.repository.private && vars.ACTIONS_RUNNER_MATRIX) || '[{"architecture":"amd64","runner":"ubuntu-24.04"},{"architecture":"arm64","runner":"sh-ubuntu-24.04-arm"}]' }}
@@ -207,7 +219,12 @@ jobs:
       - name: Run public dependency build
         if: ${{ !inputs.use_private_module_auth }}
         run: |
+          extra_args=()
+          while IFS= read -r arg; do
+            [ -z "$arg" ] || extra_args+=(--build-arg "$arg")
+          done <<< "${EXTRA_BUILD_ARGS:-}"
           docker build --provenance=false -t "${{ matrix.architecture }}" \
+          "${extra_args[@]}" \
           --build-arg "VERSION=${{ steps.metadata.outputs.version }}" \
           --build-arg "REVISION=${{ steps.metadata.outputs.revision }}" \
           --build-arg "CREATED=${{ steps.metadata.outputs.created }}" \
@@ -215,7 +232,12 @@ jobs:
       - name: Run private dependency build
         if: ${{ inputs.use_private_module_auth && !inputs.use_buildkit_secrets }}
         run: |
+          extra_args=()
+          while IFS= read -r arg; do
+            [ -z "$arg" ] || extra_args+=(--build-arg "$arg")
+          done <<< "${EXTRA_BUILD_ARGS:-}"
           docker build --provenance=false -t "${{ matrix.architecture }}" \
+          "${extra_args[@]}" \
           --build-arg "VERSION=${{ steps.metadata.outputs.version }}" \
           --build-arg "REVISION=${{ steps.metadata.outputs.revision }}" \
           --build-arg "CREATED=${{ steps.metadata.outputs.created }}" \
@@ -233,7 +255,12 @@ jobs:
             echo "::error::Private module builds require the TOKEN secret"
             exit 1
           fi
+          extra_args=()
+          while IFS= read -r arg; do
+            [ -z "$arg" ] || extra_args+=(--build-arg "$arg")
+          done <<< "${EXTRA_BUILD_ARGS:-}"
           docker build --provenance=false -t "${{ matrix.architecture }}" \
+            "${extra_args[@]}" \
             --secret "id=github_token,env=GH_TOKEN" \
             --build-arg "VERSION=${{ steps.metadata.outputs.version }}" \
             --build-arg "REVISION=${{ steps.metadata.outputs.revision }}" \
@@ -243,8 +270,8 @@ jobs:
       - name: Build and push Docker image
         if: inputs.publish
         run: |
-          docker tag "${{ matrix.architecture }}" "ghcr.io/$ORGANIZATION/$PROJECT-platform:${{ matrix.architecture }}-${{ env.TAG }}"
-          docker push "ghcr.io/$ORGANIZATION/$PROJECT-platform:${{ matrix.architecture }}-${{ env.TAG }}"
+          docker tag "${{ matrix.architecture }}" "ghcr.io/$ORGANIZATION/$PROJECT-platform:${{ matrix.architecture }}-$IMAGE_TAG"
+          docker push "ghcr.io/$ORGANIZATION/$PROJECT-platform:${{ matrix.architecture }}-$IMAGE_TAG"
 
   create-manifest:
     if: ${{ !inputs.hardened && inputs.publish }}
@@ -275,21 +302,21 @@ jobs:
 
           matrix = json.loads(os.environ["RUNNER_MATRIX"])
           for entry in matrix:
-              print(f'ghcr.io/{os.environ["ORGANIZATION"]}/{os.environ["PROJECT"]}-platform:{entry["architecture"]}-{os.environ["TAG"]}')
+              print(f'ghcr.io/{os.environ["ORGANIZATION"]}/{os.environ["PROJECT"]}-platform:{entry["architecture"]}-{os.environ["IMAGE_TAG"]}')
           PY
           )
 
-          docker manifest create "ghcr.io/$ORGANIZATION/$PROJECT:$TAG" "${image_refs[@]}"
-          docker manifest push "ghcr.io/$ORGANIZATION/$PROJECT:$TAG"
+          docker manifest create "ghcr.io/$ORGANIZATION/$PROJECT:$IMAGE_TAG" "${image_refs[@]}"
+          docker manifest push "ghcr.io/$ORGANIZATION/$PROJECT:$IMAGE_TAG"
 
           if [ "$LATEST" = true ]; then
             docker manifest create "ghcr.io/$ORGANIZATION/$PROJECT:latest" "${image_refs[@]}"
             docker manifest push "ghcr.io/$ORGANIZATION/$PROJECT:latest"
           fi
 
-          digest=$(docker buildx imagetools inspect "ghcr.io/$ORGANIZATION/$PROJECT:$TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          digest=$(docker buildx imagetools inspect "ghcr.io/$ORGANIZATION/$PROJECT:$IMAGE_TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Could not resolve the pushed manifest digest for $TAG"
+            echo "::error::Could not resolve the pushed manifest digest for $IMAGE_TAG"
             exit 1
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
